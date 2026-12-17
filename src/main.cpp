@@ -1,23 +1,49 @@
 #include "main.h"
 
-ASSET(path_txt); //means path.txt
+//ASSET(path_txt); //means path.txt
 
 // --- Motors ---
 // Standard PROS motor groups. (Negative ports reverse the motor)
 MotorGroup leftMotors({1, 9});
 MotorGroup rightMotors({-2, -10});
 
-MotorGroup intakeMotors ({8,-3});
+MotorGroup intakeMotors ({-8,3});
 Motor intakeLiftMotor (-5);
 Motor trayLiftMotor (7);
 
-MotorGroup intakeMotors({8, -3}); 
-Motor intakeLiftMotor(-5);
-Motor trayLiftMotor(7);
+AIVision ai_vision(20);
+
+AIVision::Color color_purple ={
+    .id = 1,
+    .red = 91,
+    .green = 42,
+    .blue = 122,
+    .hue_range = 40.0,
+    .saturation_range = 1.0 
+};
+
+AIVision::Color color_green ={
+    .id = 2,
+    .red = 31,
+    .green = 148,
+    .blue = 82,
+    .hue_range = 40.0,
+    .saturation_range = 0.34
+};
+
+AIVision::Color color_orange ={
+    .id = 3,
+    .red = 242,
+    .green = 118,
+    .blue = 132,
+    .hue_range = 13.0,
+    .saturation_range = 0.23
+};
+    
 
 //--- Import the Path File ---
 // This tells PROS to look in the s tatic folder and grab our file
-ASSET(path_txt);
+//ASSET(path_txt);
 
 
 // --- Drivetrain Configuration ---
@@ -84,6 +110,13 @@ void initialize() {
 
     // Calibrate the chassis (calibrates the IMU and starts odometry)
     chassis.calibrate(); 
+
+    ai_vision.set_color(color_purple);
+    ai_vision.set_color(color_green);
+    ai_vision.set_color(color_orange);
+
+    ai_vision.enable_detection_types(pros::AivisionModeType::colors);
+
 }
 
 void disabled() {}
@@ -99,23 +132,12 @@ void follow_path (){
 
     //2. Follow the Path
     //Parameters: (Asset Name, Lookahead Distance, Timeout in milliseconds)
-    chassis.follow(path_txt, 5, 3000);
+    //chassis.follow(path_txt, 5, 3000);
 
     //3. Wait for Completion
     //This prevents the robot from skipping to the next line of code before it finishes driving
     chassis.waitUntilDone();
 }
-
-//--Speed Limits---
-const int INTAKE_SPEED = 127;
-const int ARM_UP_SPEED = 100;
-const int ARM_DOWN_SPEED = 70;
-const int TRAY_OUT_SPEED = 50;
-const int TRAY_IN_SPEED = 70;
-
-//--Encoder Limits (Software Hard Stops)---
-const double LIFT_MAX_POS = 3000.0;
-const double TRAY_MAX_POS = 1750.0;
 
 /**
  * Runs the operator control code.
@@ -123,6 +145,9 @@ const double TRAY_MAX_POS = 1750.0;
 void opcontrol() {
     // Thanks to PROS_USE_SIMPLE_NAMES, we can just say CONTROLLER_MASTER
     Controller master(CONTROLLER_MASTER);
+
+    const double kP = 0.5;
+    const int CENTER_FOV_X = 160;
 
     //Speed Limits
     const int INTAKE_SPEED = 127;
@@ -138,12 +163,147 @@ void opcontrol() {
     const double TRAY_MAX_POS = 1750.0;
 
     while (true) { 
+
+        auto objects = ai_vision.get_all_objects();
+        bool found_purple = false;
+        double target_x = 0;
         
-          // --- Manual Drive Logic ---
-        int throttle = master.get_analog(ANALOG_LEFT_Y);
-        int turn = master.get_analog(ANALOG_RIGHT_X);
-     
-        chassis.curvature (throttle, turn);
+        for (auto &obj : objects) {
+            if (obj.id == 1){
+               target_x = obj.object.color.xoffset + (obj.object.color.width / 2.0);
+
+               pros::lcd::print(1,"ID:%d CenterX:%.1f",
+                    obj.id, 
+                    target_x
+                );
+                found_purple = true;
+                //do purple cube stuff
+                // Reset starting position
+                    chassis.setPose(0, 0, 0);
+
+                 // STAGE 1: RAISE INTAKE ARMS FIRST
+                intakeLiftMotor.move(-100);
+                pros::delay(2000);
+                intakeLiftMotor.brake();
+                pros::delay(300);
+                intakeMotors.move(INTAKE_SPEED);
+                pros::delay(2000);
+                intakeMotors.brake();
+                pros::delay(300);
+                // STAGE 2: DRIVE FORWARD TO CUBE
+                chassis.arcade(50,0);
+                pros::delay(2000);
+                chassis.arcade(0,0);
+                pros::delay(300);
+                // STAGE 3: LOWER INTAKE ARMS
+                intakeLiftMotor.move(-200);
+                pros::delay(2000);
+                intakeLiftMotor.brake();
+                pros::delay(300);
+
+                chassis.arcade(10,-90); //stop the robot
+                break;
+            }else if(obj.id == 2){
+                pros::lcd::print(1,"ID:%d CenterX:%.1f",
+                    obj.id, 
+                    obj.object.color.xoffset + (obj.object.color.width / 2.0)
+                );
+                //do green cube stuff
+                // Reset starting position
+                    chassis.setPose(0, 0, 0);
+
+                 // STAGE 1: RAISE INTAKE ARMS FIRST
+                intakeLiftMotor.move(-100);
+                pros::delay(2000);
+                intakeLiftMotor.brake();
+                pros::delay(300);
+                intakeMotors.move(INTAKE_SPEED);
+                pros::delay(2000);
+                intakeMotors.brake();
+                pros::delay(300);
+                // STAGE 2: DRIVE FORWARD TO CUBE
+                chassis.arcade(50,0);
+                pros::delay(2000);
+                chassis.arcade(0,0);
+                pros::delay(300);
+                // STAGE 3: LOWER INTAKE ARMS
+                intakeLiftMotor.move(-200);
+                pros::delay(2000);
+                intakeLiftMotor.brake();
+                pros::delay(300);
+
+                chassis.arcade(20,45); //stop the robot
+                break;
+            }else if(obj.id == 3){
+                pros::lcd::print(1,"ID:%d CenterX:%.1f",
+                    obj.id, 
+                    obj.object.color.xoffset + (obj.object.color.width / 2.0)
+                );
+                //do orange cube stuff
+                // Reset starting position
+                    chassis.setPose(0, 0, 0);
+
+                 // STAGE 1: RAISE INTAKE ARMS FIRST
+                intakeLiftMotor.move(-100);
+                pros::delay(2000);
+                intakeLiftMotor.brake();
+                pros::delay(300);
+                intakeMotors.move(INTAKE_SPEED);
+                pros::delay(2000);
+                intakeMotors.brake();
+                pros::delay(300);
+                // STAGE 2: DRIVE FORWARD TO CUBE
+                chassis.arcade(50,0);
+                pros::delay(2000);
+                chassis.arcade(0,0);
+                pros::delay(300);
+                // STAGE 3: LOWER INTAKE ARMS
+                intakeLiftMotor.move(-200);
+                pros::delay(2000);
+                intakeLiftMotor.brake();
+                pros::delay(300);
+
+                chassis.arcade(15,140); //stop the robot
+                break; 
+            }
+        }
+
+        if (!found_purple){
+            pros::lcd::print(1, "No Purple Cube Detected!");
+        }
+
+        //Turn robot to center on the purple object 
+        if (master.get_digital(DIGITAL_LEFT) && found_purple ){
+            double error = CENTER_FOV_X - target_x;
+            int turn_speed = 0;
+
+            //get center but within 15 pixels
+            if(std::abs(error) > 15){
+                turn_speed = error * kP;
+            }
+            
+            chassis.arcade(0,-turn_speed);
+        } else {
+            int throttle = master.get_analog(ANALOG_LEFT_Y);
+            int turn = master.get_analog(ANALOG_RIGHT_X);
+
+            chassis.arcade(throttle, turn);
+        }
+        
+        
+          // --- 2. Drivetrain (Curvature) ---
+    /*    int throttle = master.get_analog(ANALOG_LEFT_Y);
+          int turn = master.get_analog(ANALOG_RIGHT_X);
+          chassis.curvature(throttle, turn);
+
+          // --- 3. Intake Control ---
+          if (master.get_digital(DIGITAL_R2)) {
+              intakeMotors.move(INTAKE_SPEED);
+          } else if (master.get_digital(DIGITAL_L2)) {
+              intakeMotors.move(-INTAKE_SPEED);
+          } else {
+              intakeMotors.brake();
+          }
 
         // --- Follow Predefined Path ---
         if (master.get_digital_new_press(DIGITAL_X)) {
@@ -152,18 +312,28 @@ void opcontrol() {
             //chassis.turnToHeading(90,2000);
         }
 
-        //Intake Control
-        if (master.get_digital(DIGITAL_R2)){
-            intakeMotors.move(INTAKE_SPEED);
-        }else if (master.get_digital(DIGITAL_L2)){
-            intakeMotors.move(-INTAKE_SPEED);
-        }else{
-            intakeMotors.brake();
-        }
-
-        //Get Motor Positions
+        // --- Get Current Positions ---
         double currentLiftPos = intakeLiftMotor.get_position();
         double currentTrayPos = trayLiftMotor.get_position();
+
+        // --- 4. Main Lift Arm Control with Limits --- 
+        if (master.get_digital(DIGITAL_R1) && currentLiftPos < LIFT_MAX_POS) {
+            intakeLiftMotor.move(ARM_UP_SPEED);
+        } else if (master.get_digital(DIGITAL_L1) && currentLiftPos > 0) {
+            intakeLiftMotor.move(ARM_DOWN_SPEED);
+        } else {
+            intakeLiftMotor.brake();
+        }
+
+        // --- 5. Tray Linear Lift Control with Limits ---
+        if (master.get_digital(DIGITAL_UP) && currentTrayPos < TRAY_MAX_POS) {
+            trayLiftMotor.move(TRAY_OUT_SPEED);
+        } else if (master.get_digital(DIGITAL_DOWN) && currentTrayPos > 0) {
+            trayLiftMotor.move(TRAY_IN_SPEED);
+        } else {
+            trayLiftMotor.brake();
+        }
+        
 
         //Lift Arm
         if (master.get_digital(DIGITAL_R1) && currentLiftPos < LIFT_MAX_POS){
@@ -181,45 +351,11 @@ void opcontrol() {
             trayLiftMotor.move(TRAY_IN_SPEED);
         }else {
             trayLiftMotor.brake();
-        }
+        }*/
 
-        delay(10); 
+        delay(100); 
     }
 }
 
-//LemLib
 
-// This part of the code needs to be changed to match LemLib
-// Since it is not LemLib, it will not work 
-int main() {
-    //vexcodeInit();
-
-    while (true){
-       
-        // RED = stop for 3 seconds, then move left
-        if (currentColor == color::red){
-            leftMotors.stop();
-            rightMotors.stop();
-            wait(3, seconds);
-
-            leftMotors.spin(reverse);
-            rightMotors.spin(reverse);
-        }
-
-        // BLUE = ignore, just move left
-        else if (currentColor == color::blue){
-            leftMotors.spin(reverse);
-            rightMotors.spin(reverse);
-        }
-
-        // GREEN = two 360 spins
-        else if (currentColor == color::green){
-            leftMotors.spinFor(forward, 360, degrees);
-            rightMotors.spinfor(forward, 360, degrees);
-
-            leftMotors.spinFor(forward, 360, degrees);
-            rightMotors.spinFor(forward, 360, degrees);
-        }
-           
-    }
-}
+    
